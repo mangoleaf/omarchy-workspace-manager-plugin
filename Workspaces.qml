@@ -8,7 +8,7 @@ import qs.Ui
 
 // Named workspaces, split per monitor. Definitions live in
 // ~/.config/hypr/workspaces.conf (id|key|monitor|label|apps), shared with
-// monitors.lua and bindings.lua (see README.md).
+// the Hyprland config helpers (see README.md).
 // Right-click any workspace to open the editor; the jump hotkey opens the
 // fuzzy workspace/window finder.
 BarWidget {
@@ -511,7 +511,7 @@ BarWidget {
     return out
   }
 
-  // Wiring Hyprland up used to mean pasting ~120 lines of Lua into two files
+  // Wiring Hyprland up used to mean pasting the Lua helpers into user files
   // by hand. The Lua ships with the plugin instead, and each file needs one
   // line that loads it — which the editor can add, so nobody has to paste
   // anything they cannot read.
@@ -548,6 +548,13 @@ BarWidget {
   }
 
   FileView {
+    id: hyprlandFile
+    path: Quickshell.env("HOME") + "/.config/hypr/hyprland.lua"
+    watchChanges: true
+    printErrors: false
+  }
+
+  FileView {
     id: monitorsFile
     path: Quickshell.env("HOME") + "/.config/hypr/monitors.lua"
     watchChanges: true
@@ -568,45 +575,62 @@ BarWidget {
       + "-- <<< omarchy-workspace-manager\n"
   }
 
+  function loadsWorkspaceHelper(text, filename) {
+    return text.split(/\r?\n/).some(function(line) {
+      return /^\s*dofile\s*\(/.test(line)
+        && (line.indexOf(filename + '"') !== -1 || line.indexOf(filename + "'") !== -1)
+    })
+  }
+
+  function installOwnershipBeforeOmarchy(text) {
+    if (root.loadsWorkspaceHelper(text, "workspace-ownership.lua")) return text
+    var block = root.hyprBlock("workspace-ownership.lua")
+    var defaults = text.search(/^[ \t]*require\s*\(\s*["']default\.hypr\.omarchy["']\s*\)/m)
+    if (defaults < 0) return block + "\n" + text
+    return text.slice(0, defaults) + block + "\n" + text.slice(defaults)
+  }
+
   // Counts as installed however it got there: someone who pasted the Lua by
   // hand from an older README has a working setup, and must not be offered a
   // second copy of it.
-  function hyprFileConfigured(view) {
+  function hyprFileConfigured(view, filename) {
     var text = view.text()
-    if (text.indexOf(root.hyprMarker) !== -1) return true
-    // Someone who pasted the Lua from an older README has a working setup and
-    // must not be offered a second copy. Look for the code that reads the
-    // config, not a mention of it — every one of these files carries a
-    // comment naming workspaces.conf.
+    if (text.indexOf(root.hyprMarker) !== -1 || root.loadsWorkspaceHelper(text, filename)) return true
+    // Older manual setups pasted the helper body directly.
     return text.indexOf("io.open") !== -1 && text.indexOf("workspaces.conf") !== -1
   }
 
   readonly property bool hyprConfigInstalled:
     root.confRevision >= 0
-    && root.hyprFileConfigured(monitorsFile)
-    && root.hyprFileConfigured(bindingsFile)
+    && root.loadsWorkspaceHelper(hyprlandFile.text(), "workspace-ownership.lua")
+    && root.hyprFileConfigured(monitorsFile, "workspace-rules.lua")
+    && root.hyprFileConfigured(bindingsFile, "workspace-binds.lua")
 
   // Bumped when either file changes, so the editor's banner re-evaluates.
   property int confRevision: 0
+  Connections { target: hyprlandFile; function onFileChanged() { root.confRevision++ } }
   Connections { target: monitorsFile; function onFileChanged() { root.confRevision++ } }
   Connections { target: bindingsFile; function onFileChanged() { root.confRevision++ } }
 
   Process {
     id: hyprBackup
     command: ["sh", "-c",
-      'for f in "$HOME/.config/hypr/monitors.lua" "$HOME/.config/hypr/bindings.lua"; do '
-      + '[ -f "$f" ] && cp "$f" "$f.bak.$(date +%s)"; done']
-    onExited: {
-      if (!root.hyprFileConfigured(monitorsFile))
+      'for f in "$HOME/.config/hypr/hyprland.lua" "$HOME/.config/hypr/monitors.lua" "$HOME/.config/hypr/bindings.lua"; do '
+      + 'if [ -f "$f" ]; then cp "$f" "$f.bak.$(date +%s)" || exit 1; fi; done']
+    onExited: function(exitCode) {
+      if (exitCode !== 0) return
+      if (!root.loadsWorkspaceHelper(hyprlandFile.text(), "workspace-ownership.lua"))
+        hyprlandFile.setText(root.installOwnershipBeforeOmarchy(hyprlandFile.text()))
+      if (!root.hyprFileConfigured(monitorsFile, "workspace-rules.lua"))
         monitorsFile.setText(monitorsFile.text() + root.hyprBlock("workspace-rules.lua"))
-      if (!root.hyprFileConfigured(bindingsFile))
+      if (!root.hyprFileConfigured(bindingsFile, "workspace-binds.lua"))
         bindingsFile.setText(bindingsFile.text() + root.hyprBlock("workspace-binds.lua"))
       root.confRevision++
       applyTimer.restart()
     }
   }
 
-  // Back up first, then append. Never touches either file unless asked.
+  // Back up before inserting the managed blocks.
   function installHyprConfig() {
     hyprBackup.running = true
   }

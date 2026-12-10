@@ -1082,7 +1082,7 @@ PanelWindow {
 
             Text {
               textFormat: Text.PlainText
-              text: "Workspaces will not switch, bind or persist until two lines are added to your monitors.lua and bindings.lua. Both files are backed up first, and the lines sit in a marked block you can delete."
+              text: "Set up global workspace IDs, rules and shortcuts in hyprland.lua, monitors.lua and bindings.lua. Setup backs up each file and marks the added lines."
               color: win.dim
               font.family: Style.font.family
               font.pixelSize: Style.font.body - 2
