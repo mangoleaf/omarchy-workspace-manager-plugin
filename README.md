@@ -32,16 +32,23 @@ and keybindings, so the two are wired together by the config below.
 ## Setup
 
 Every workspace definition lives in one file, `~/.config/hypr/workspaces.conf`.
-Hyprland has to read it too, which takes one line in each of two configs.
+Hyprland reads it through one line in each of three config files.
 
 **The easy way.** Right-click the widget in the bar to open the editor — every
 part of this plugin is configured from there. Until
 Hyprland is wired up it shows a setup notice with an **Add to Hyprland**
-button, which appends the two lines for you, backs both files up first, and
-reloads. Skip to [The editor](#the-editor).
+button, which backs up the config files, adds the three lines, and reloads.
+Use the same button after upgrading an existing two-file setup. Skip to
+[The editor](#the-editor).
 
-**By hand**, if you would rather see exactly what lands where. Add to
-`~/.config/hypr/monitors.lua`:
+**By hand**, add this line to `~/.config/hypr/hyprland.lua` before
+`require("default.hypr.omarchy")`:
+
+```lua
+dofile(os.getenv("HOME") .. "/.config/omarchy/plugins/mangoleaf.workspace-manager/hypr/workspace-ownership.lua")
+```
+
+Then add to `~/.config/hypr/monitors.lua`:
 
 ```lua
 dofile(os.getenv("HOME") .. "/.config/omarchy/plugins/mangoleaf.workspace-manager/hypr/workspace-rules.lua")
@@ -65,6 +72,17 @@ and binds `SUPER + key` to switch, `SUPER + SHIFT + key` to move a window
 there, and `SUPER + CTRL + key` to move one without following. It also binds
 the three plugin hotkeys. Because it ships with the plugin, it updates when
 the plugin does, and there is no pasted copy to drift out of date.
+
+The early ownership line keeps the plugin's global workspace IDs on Omarchy
+4.5 and newer, where stock workspaces are grouped and renumbered per monitor.
+Stock workspace and directional monitor shortcuts still work. On Omarchy
+4.6, stock Display profiles still follow a monitor by its hardware description
+when it returns on another connector. The profile stays with the port when
+the monitor has no description.
+
+Displays that report identical make, model and serial use connector order
+and numbered suffixes. A display that stays connected keeps its suffix.
+Check the Display layout after swapping ports on indistinguishable displays.
 
 The three hotkeys are not typos for each other. `rename` and `editor` call
 this plugin's own IPC target, while the finder goes through the shell's

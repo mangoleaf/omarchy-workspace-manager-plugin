@@ -26,6 +26,16 @@ if f then
     local id, key, mon, name = line:match("^(%d+)|([^|]*)|([^|]*)|([^|]*)")
     local num = line:match("^%d+|[^|]*|[^|]*|[^|]*|[^|]*|([^|]*)$")
     if id and key ~= "" then
+      -- The stock focus and move shortcuts also bind the number row by
+      -- physical keycode. A configured bare digit owns those combinations.
+      local digit = key:match("^%s*(%d)%s*$")
+      if digit then
+        local code = digit == "0" and 19 or tonumber(digit) + 9
+        local physical = "code:" .. tostring(code)
+        hl.unbind("SUPER + " .. physical)
+        hl.unbind("SUPER + SHIFT + " .. physical)
+      end
+
       local base = (num and num ~= "") and num or name
       if name ~= "" and num and num ~= "" then base = num .. ": " .. name end
       o.bind("SUPER + " .. key, "Switch to workspace " .. base, hl.dsp.focus({ workspace = id }))
